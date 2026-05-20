@@ -55,7 +55,7 @@ app.use(
 app.use(express.json());
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'streamflix-api' });
+  res.json({ ok: true, service: 'streamapp-api' });
 });
 
 const ALLOWED_HOSTS = [
@@ -416,7 +416,7 @@ if (serveStatic) {
 }
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`StreamFlix API on port ${PORT}`);
+  console.log(`StreamApp API on port ${PORT}`);
   console.log(`CORS: ${FRONTEND_URL || 'localhost + *.vercel.app'}`);
   console.log(`OMDb: ${OMDB_API_KEY ? 'enabled' : 'missing — set OMDB_API_KEY'}`);
   console.log(`TMDB: ${TMDB_API_KEY ? 'enabled' : 'optional'}`);

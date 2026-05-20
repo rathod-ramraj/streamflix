@@ -1,8 +1,8 @@
-# Render Blueprint — StreamFlix API (backend only)
+# Render Blueprint — StreamApp API (backend only)
 # Docs: https://render.com/docs/blueprint-spec
 services:
   - type: web
-    name: streamflix-api
+    name: streamapp-api
     runtime: node
     plan: free
     region: oregon

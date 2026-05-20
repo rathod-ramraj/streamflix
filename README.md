@@ -1,4 +1,4 @@
-# StreamFlix — Netflix-Style OTT Platform
+# StreamApp — Netflix-Style OTT Platform
 
 A full-stack movie streaming web app with a **glassmorphism** UI, local movie catalog, multi-provider embed playback, and an Express backend proxy for restricted networks (e.g. college Wi‑Fi).
 
@@ -19,7 +19,7 @@ A full-stack movie streaming web app with a **glassmorphism** UI, local movie ca
 ## Project Structure
 
 ```
-streamflix/
+streamapp/
 ├── backend/
 │   ├── server.js          # Express API + static serve (production)
 │   └── movies.json        # Local movie/TV catalog
@@ -157,7 +157,7 @@ Split deployment: React on **Vercel**, Express API on **Render**.
 
 ```
 Browser → Vercel (static React)  →  Render (Express /api/*)
-          your-app.vercel.app         streamflix-api.onrender.com
+          your-app.vercel.app         streamapp-api.onrender.com
 ```
 
 ---
@@ -185,7 +185,7 @@ Browser → Vercel (static React)  →  Render (Express /api/*)
    | `FRONTEND_URL` | `https://your-app.vercel.app` *(set after Vercel deploy)* |
    | `SERVE_STATIC` | `false` |
 
-5. Deploy and copy your Render URL, e.g. `https://streamflix-api.onrender.com`.
+5. Deploy and copy your Render URL, e.g. `https://streamapp-api.onrender.com`.
 
 **Optional:** use the included blueprint — **New** → **Blueprint** → select repo (`render.yaml`).
 
@@ -199,9 +199,9 @@ Browser → Vercel (static React)  →  Render (Express /api/*)
 
    | Key | Value |
    |-----|--------|
-   | `VITE_API_URL` | `https://streamflix-api.onrender.com` *(your Render URL, no trailing slash)* |
+   | `VITE_API_URL` | `https://streamapp-api.onrender.com` *(your Render URL, no trailing slash)* |
 
-4. Deploy. Copy your Vercel URL, e.g. `https://streamflix.vercel.app`.
+4. Deploy. Copy your Vercel URL, e.g. `https://streamapp.vercel.app`.
 
 ---
 

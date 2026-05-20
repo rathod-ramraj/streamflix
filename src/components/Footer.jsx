@@ -36,7 +36,7 @@ export default function Footer() {
       </div>
 
       <p className="footer-copy">
-        © {new Date().getFullYear()} StreamFlix. All rights reserved. This site does not host any streams;
+        © {new Date().getFullYear()} StreamApp. All rights reserved. This site does not host any streams;
         it provides links to content on third-party sites.
       </p>
     </motion.footer>
