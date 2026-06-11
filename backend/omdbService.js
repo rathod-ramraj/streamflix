@@ -153,6 +153,7 @@ function tmdbToResult(item, type) {
     tmdbId: item.id,
     type,
     poster: item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : null,
+    backdrop: item.backdrop_path ? `https://image.tmdb.org/t/p/w1280${item.backdrop_path}` : null,
     seasons: null,
   };
 }
@@ -266,17 +267,9 @@ export async function getTmdbTvSeasons(tmdbKey, tmdbId) {
   }
 }
 
-export async function enrichPoster(tmdbKey, movie) {
-  if (movie.poster && movie.poster !== 'N/A') return movie;
-
-  if (tmdbKey && movie.imdbId) {
-    const tmdb = await findTmdbByImdb(tmdbKey, movie.imdbId);
-    if (tmdb?.poster) {
-      return { ...movie, poster: tmdb.poster, backdrop: tmdb.poster, tmdbId: movie.tmdbId || tmdb.tmdbId, type: movie.type || tmdb.type };
-    }
-  }
-
-  return { ...movie, poster: PLACEHOLDER, backdrop: PLACEHOLDER };
+export async function enrichPoster(tmdbKey, movie, omdbKey = '') {
+  const { resolveImages } = await import('./imageService.js');
+  return resolveImages(movie, { tmdbKey, omdbKey });
 }
 
 export async function enrichMoviesPosters(tmdbKey, movies, limit = 20) {

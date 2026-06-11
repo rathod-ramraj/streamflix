@@ -120,7 +120,7 @@ export default function AuthPage({ onAuth }) {
               marginBottom: '1.8rem', letterSpacing: '-0.5px',
             }}
           >
-            {tab === 'signin' ? 'Welcome back.' : 'Join StreamApp.'}
+            {tab === 'signin' ? 'Welcome back.' : 'Join ONEFLIX.'}
           </motion.h2>
 
           {/* Error */}
@@ -183,7 +183,7 @@ export default function AuthPage({ onAuth }) {
           </motion.button>
 
           <p style={{ textAlign: 'center', marginTop: '1.5rem', color: 'var(--txt3)', fontSize: '0.85rem' }}>
-            {tab === 'signin' ? 'New to StreamApp? ' : 'Already a member? '}
+            {tab === 'signin' ? 'New to ONEFLIX? ' : 'Already a member? '}
             <motion.span
               onClick={() => { setTab(tab === 'signin' ? 'signup' : 'signin'); setErr(''); }}
               whileHover={{ color: 'var(--red)' }}

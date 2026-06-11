@@ -1,21 +1,35 @@
 import { motion } from 'framer-motion';
-import { getPoster } from '../utils/api';
+import { getPoster, PLACEHOLDER } from '../utils/api';
 
-export default function MovieCard({ movie, onPlay, onInfo, onHoverPreload, index = 0 }) {
+export default function MovieCard({
+  movie,
+  onPlay,
+  onInfo,
+  onHoverPreload,
+  index = 0,
+  variant = 'landscape',
+  rank,
+  showRecent,
+  episodeLabel,
+}) {
   const title = movie.title || movie.Title || 'Unknown';
   const poster = getPoster(movie);
   const match = movie.rating ? `${Math.round(parseFloat(movie.rating) * 10)}% match` : null;
+  const isPortrait = variant === 'portrait' || variant === 'top10';
 
   return (
     <motion.div
-      className="movie-card-wrap"
-      initial={{ opacity: 0, y: 16 }}
+      className={`movie-card-wrap${isPortrait ? ' portrait' : ''}${variant === 'top10' ? ' top10' : ''}`}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index * 0.04, 0.35), duration: 0.4 }}
-      whileHover={{ y: -6 }}
+      transition={{ delay: Math.min(index * 0.03, 0.25), duration: 0.35 }}
+      whileHover={{ y: -4 }}
     >
+      {variant === 'top10' && rank != null && (
+        <span className="top10-rank" aria-hidden>{rank}</span>
+      )}
       <article
-        className="movie-card"
+        className={`movie-card${isPortrait ? ' portrait' : ''}`}
         onClick={() => onInfo(movie)}
         onMouseEnter={() => onHoverPreload?.(movie)}
         role="button"
@@ -26,10 +40,13 @@ export default function MovieCard({ movie, onPlay, onInfo, onHoverPreload, index
           src={poster}
           alt={title}
           loading="lazy"
+          decoding="async"
           onError={(e) => {
-            e.target.src = 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=640&q=80';
+            e.target.src = PLACEHOLDER;
           }}
         />
+        {episodeLabel && <span className="card-ep-badge">{episodeLabel}</span>}
+        {(showRecent || movie.recent) && <span className="card-recent-badge">Recently Added</span>}
         <div className="movie-card-hover-actions">
           <button
             type="button"
@@ -41,12 +58,16 @@ export default function MovieCard({ movie, onPlay, onInfo, onHoverPreload, index
           </button>
         </div>
       </article>
-      <h3 className="movie-card-label">{title}</h3>
-      <p className="movie-card-sublabel">
-        {match && <span className="match">{match}</span>}
-        {movie.year && <span>{movie.year}</span>}
-        {movie.type === 'tv' && movie.seasons && <span>{movie.seasons} Seasons</span>}
-      </p>
+      {variant !== 'top10' && (
+        <>
+          <h3 className="movie-card-label">{title}</h3>
+          <p className="movie-card-sublabel">
+            {match && <span className="match">{match}</span>}
+            {movie.year && <span>{movie.year}</span>}
+            {movie.type === 'tv' && movie.seasons && <span>{movie.seasons} Seasons</span>}
+          </p>
+        </>
+      )}
     </motion.div>
   );
 }

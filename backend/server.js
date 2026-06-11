@@ -16,6 +16,7 @@ import {
   PLACEHOLDER,
 } from './omdbService.js';
 import { searchImdbApi, fetchImdbApiById } from './imdbApiService.js';
+import { resolveImages } from './imageService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
@@ -24,6 +25,7 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 const TMDB_API_KEY = process.env.TMDB_API_KEY || '';
 const OMDB_API_KEY = process.env.OMDB_API_KEY || '';
+const UNSPLASH_ACCESS_KEY = process.env.UNSPLASH_ACCESS_KEY || '';
 
 const moviesPath = path.join(__dirname, 'movies.json');
 let movies = [];
@@ -202,23 +204,160 @@ app.get('/api/stream/:id', async (req, res) => {
   });
 });
 
+const HERO_EXCLUDE_IDS = new Set(['tt4154796']);
+const BAD_IMAGE_MARKERS = ['1M876Kj8', 'dGfq6e6U7R4i', '6rd4x5uHfR7'];
+const SPOTLIGHT_TITLES = [
+  'Stranger Things',
+  'Dhurandhar The Revenge (2026)',
+  'From',
+  'Game of Thrones',
+  'The Dark Knight',
+  'Breaking Bad',
+  'The Last of Us',
+  'Oppenheimer',
+  'Interstellar',
+  'Wednesday',
+  'The Boys',
+];
+
+function isHeroExcluded(movie) {
+  return !movie || HERO_EXCLUDE_IDS.has(movie.imdbId) || movie.title === 'Avengers: Endgame';
+}
+
+function hasValidImage(movie) {
+  const poster = movie?.poster || '';
+  if (!poster || poster === 'N/A') return false;
+  return !BAD_IMAGE_MARKERS.some((m) => poster.includes(m) || (movie.backdrop || '').includes(m));
+}
+
+function activeCatalog() {
+  return movies.filter((m) => hasValidImage(m));
+}
+
+function byTitle(titles) {
+  return titles.map((t) => movies.find((m) => m.title === t)).filter((m) => hasValidImage(m));
+}
+
+function rotateSeed() {
+  return Math.floor(Date.now() / (60 * 1000));
+}
+
+function seededShuffle(arr, seed) {
+  const list = [...arr];
+  let s = seed;
+  for (let i = list.length - 1; i > 0; i -= 1) {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    const j = s % (i + 1);
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+function pickMovies(pool, count, seed) {
+  if (!pool.length) return [];
+  return seededShuffle(pool, seed).slice(0, Math.min(count, pool.length));
+}
+
+function buildHeroPool(seed) {
+  const featured =
+    movies.find((m) => m.featured && hasValidImage(m) && !isHeroExcluded(m)) ||
+    movies.find((m) => m.title === 'Stranger Things');
+  const spotlight = byTitle(SPOTLIGHT_TITLES).filter((m) => !isHeroExcluded(m));
+  const rest = pickMovies(
+    spotlight.filter((m) => m.imdbId !== featured?.imdbId),
+    11,
+    seed
+  );
+  const pool = featured ? [featured, ...rest] : spotlight.slice(0, 12);
+  return [...new Map(pool.map((m) => [m.imdbId, m])).values()];
+}
+
+function genreMovies(genreNeedle, type = 'movie') {
+  const needle = genreNeedle.toLowerCase();
+  return activeCatalog().filter((m) => m.type === type && (m.genre || '').toLowerCase().includes(needle));
+}
+
 app.get('/api/rows', (_req, res) => {
-  const byTitle = (titles) =>
-    titles.map((t) => movies.find((m) => m.title === t)).filter(Boolean);
+  loadMovies();
+  const seed = rotateSeed();
+  const catalog = activeCatalog();
+  const featureFilms = catalog.filter((m) => m.type === 'movie');
+  const tvShows = catalog.filter((m) => m.type === 'tv');
+  const indianPool = featureFilms.filter((m) =>
+    ['Jawan', 'Pathaan', 'Animal', 'RRR', 'KGF', 'Vikram', 'Leo', 'Pushpa', 'Kantara', 'Dhurandhar'].some((k) =>
+      (m.title || '').includes(k)
+    )
+  );
+  const heroPool = buildHeroPool(seed);
+  const hero = heroPool[0] || catalog[0] || null;
 
-  const tvShows = movies.filter((m) => m.type === 'tv');
-  const featureFilms = movies.filter((m) => m.type === 'movie');
+  const topRated = [...featureFilms].sort((a, b) => parseFloat(b.rating || 0) - parseFloat(a.rating || 0));
 
-  res.json([
-    { id: 'trending', title: 'Trending Now', movies: movies.slice(0, 10) },
-    { id: 'movies', title: 'Popular Movies', movies: featureFilms.slice(0, 12) },
-    { id: 'tv', title: 'Binge-Worthy Series', movies: tvShows.slice(0, 12) },
-    { id: 'action', title: 'Action & Thrillers', movies: byTitle(['John Wick: Chapter 4', 'Top Gun: Maverick', 'Mission: Impossible - Dead Reckoning', 'The Dark Knight', 'Gladiator']) },
-    { id: 'drama', title: 'Award-Winning Drama', movies: byTitle(['Oppenheimer', 'Killers of the Flower Moon', 'Poor Things', 'The Shawshank Redemption', 'Parasite']) },
-    { id: 'scifi', title: 'Sci-Fi Universe', movies: byTitle(['Dune: Part Two', 'Interstellar', 'Inception', 'Avatar: The Way of Water', 'The Creator', 'Nope']) },
-    { id: 'comedy', title: 'Comedy Gold', movies: byTitle(['Barbie', 'Scary Movie', 'Everything Everywhere All at Once', 'The Menu']) },
-    { id: 'international', title: 'World Cinema', movies: byTitle(['Parasite', 'RRR', 'Squid Game', 'Money Heist']) },
-  ]);
+  const rows = [
+    { id: 'top10', title: 'Top 10 Movies Today', variant: 'top10', movies: pickMovies(featureFilms, 10, seed + 10) },
+    { id: 'trending', title: 'Trending Now', movies: pickMovies(featureFilms, 10, seed + 20) },
+    { id: 'toprated', title: 'Top Rated Movies', movies: pickMovies(topRated, 10, seed + 30) },
+    { id: 'indian', title: 'Indian Blockbusters', movies: pickMovies(indianPool.length ? indianPool : featureFilms, 10, seed + 40) },
+    { id: 'tv', title: 'Popular TV Shows', movies: pickMovies(tvShows, 12, seed + 50) },
+    { id: 'recent', title: 'Recently Added', movies: pickMovies(movies.filter((m) => m.recent).length ? movies.filter((m) => m.recent) : featureFilms, 12, seed + 60) },
+    { id: 'drama', title: 'Drama Movies', movies: pickMovies(genreMovies('drama').length ? genreMovies('drama') : featureFilms, 10, seed + 70) },
+    { id: 'scifi', title: 'Sci-Fi Movies', variant: 'landscape', explore: true, movies: pickMovies(genreMovies('sci').length ? genreMovies('sci') : featureFilms, 10, seed + 80) },
+    { id: 'horror', title: 'Horror Movies', movies: pickMovies(genreMovies('horror').length ? genreMovies('horror') : featureFilms, 10, seed + 90) },
+    { id: 'action', title: 'Action & Thrillers', movies: pickMovies(genreMovies('action').length ? genreMovies('action') : featureFilms, 10, seed + 100) },
+    { id: 'blockbuster', title: 'Hollywood Blockbusters', movies: pickMovies(featureFilms.filter((m) => !indianPool.includes(m)), 10, seed + 110) },
+    { id: 'comedy', title: 'Comedy Movies', movies: pickMovies(genreMovies('comedy').filter((m) => hasValidImage(m)).length ? genreMovies('comedy').filter((m) => hasValidImage(m)) : featureFilms, 10, seed + 120) },
+  ];
+
+  res.set('Cache-Control', 'no-store');
+  res.json({ hero, heroes: heroPool, rows });
+});
+
+const redirectCache = new Map();
+
+async function resolveForId(id) {
+  const movie = findLocalMovie(id) || { imdbId: id.startsWith('tt') ? id : null, tmdbId: id };
+  return resolveImages(movie, {
+    tmdbKey: TMDB_API_KEY,
+    omdbKey: OMDB_API_KEY,
+    unsplashKey: UNSPLASH_ACCESS_KEY,
+  });
+}
+
+app.get('/api/poster/:id', async (req, res) => {
+  const { id } = req.params;
+  const key = `p:${id}`;
+  const hit = redirectCache.get(key);
+  if (hit && Date.now() - hit.at < 1000 * 60 * 60 * 12) {
+    return res.redirect(302, hit.url);
+  }
+  const enriched = await resolveForId(id);
+  const url = enriched.poster || PLACEHOLDER;
+  redirectCache.set(key, { url, at: Date.now() });
+  res.set('Cache-Control', 'public, max-age=43200');
+  res.redirect(302, url);
+});
+
+app.get('/api/backdrop/:id', async (req, res) => {
+  const { id } = req.params;
+  const key = `b:${id}`;
+  const hit = redirectCache.get(key);
+  if (hit && Date.now() - hit.at < 1000 * 60 * 60 * 12) {
+    return res.redirect(302, hit.url);
+  }
+  const enriched = await resolveForId(id);
+  const url = enriched.backdrop || enriched.poster || PLACEHOLDER;
+  redirectCache.set(key, { url, at: Date.now() });
+  res.set('Cache-Control', 'public, max-age=43200');
+  res.redirect(302, url);
+});
+
+app.get('/api/images/:imdbId', async (req, res) => {
+  const enriched = await resolveForId(req.params.imdbId);
+  res.json({
+    poster: enriched.poster,
+    backdrop: enriched.backdrop,
+    tmdbId: enriched.tmdbId,
+  });
 });
 
 function estimateEpisodeCount(fallbackMovie, seasonNum, seasonMeta) {
@@ -420,5 +559,6 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`CORS: ${FRONTEND_URL || 'localhost + *.vercel.app'}`);
   console.log(`OMDb: ${OMDB_API_KEY ? 'enabled' : 'missing — set OMDB_API_KEY'}`);
   console.log(`TMDB: ${TMDB_API_KEY ? 'enabled' : 'optional'}`);
+  console.log(`Unsplash: ${UNSPLASH_ACCESS_KEY ? 'enabled' : 'optional'}`);
   console.log(`Static UI: ${serveStatic ? 'enabled' : 'disabled (API only)'}`);
 });

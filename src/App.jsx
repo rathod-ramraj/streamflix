@@ -17,6 +17,8 @@ import { proxiedEmbedUrl } from './utils/stream';
 import { fetchStreamProviders } from './utils/api';
 
 const PAGE = { HOME: 'home', SEARCH: 'search' };
+const HERO_EXCLUDE = (m) =>
+  m?.imdbId === 'tt4154796' || /avengers:\s*endgame/i.test(m?.title || '');
 
 export default function App() {
   const [page, setPage] = useState(PAGE.HOME);
@@ -24,6 +26,8 @@ export default function App() {
   const [rows, setRows] = useState([]);
   const [loadingRows, setLoadingRows] = useState(true);
   const [heroMovie, setHeroMovie] = useState(null);
+  const [heroPool, setHeroPool] = useState([]);
+  const heroIndexRef = useRef(0);
   const [modal, setModal] = useState(null);
   const [playerMovie, setPlayerMovie] = useState(null);
   const [playerSeason, setPlayerSeason] = useState(1);
@@ -40,27 +44,88 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToastMsg(''), 2800);
   }, []);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const data = await fetchRows();
-        setRows(data);
-        if (data[0]?.movies?.[0]) setHeroMovie(data[0].movies[0]);
-      } catch (e) {
-        console.error(e);
-        showToast('Could not load catalog — is the backend running?');
+  const resolveHero = useCallback((data, pool) => {
+    const fromApi = data.hero;
+    if (fromApi && !HERO_EXCLUDE(fromApi)) return fromApi;
+    return (
+      pool.find((m) => m.title === 'Stranger Things') ||
+      pool.find((m) => m.imdbId === 'tt4574334') ||
+      pool[0] ||
+      null
+    );
+  }, []);
+
+  const buildHeroPool = useCallback((data) => {
+    const seen = new Set();
+    const pool = [];
+    const add = (m) => {
+      if (!m?.imdbId || seen.has(m.imdbId) || HERO_EXCLUDE(m)) return;
+      seen.add(m.imdbId);
+      pool.push(m);
+    };
+    if (data.hero) add(data.hero);
+    if (data.heroes?.length) data.heroes.forEach(add);
+    return pool;
+  }, []);
+
+  const loadHomeRows = useCallback(async (silent = false) => {
+    try {
+      const data = await fetchRows();
+      const list = data.rows || data;
+      const pool = buildHeroPool(data).filter(
+        (m) => !HERO_EXCLUDE(m) && (m.backdrop || m.poster) && m.backdrop !== 'N/A'
+      );
+      setRows(list);
+      const hero = resolveHero(data, pool);
+      if (!silent) {
+        setHeroPool(pool);
+        heroIndexRef.current = 0;
+        setHeroMovie(hero);
+      } else {
+        setHeroPool((prev) => {
+          const merged = prev.filter((m) => !HERO_EXCLUDE(m));
+          pool.forEach((m) => {
+            if (!merged.some((x) => x.imdbId === m.imdbId)) merged.push(m);
+          });
+          return merged.length ? merged : pool;
+        });
       }
+    } catch (e) {
+      console.error(e);
+      if (!silent) showToast('Could not load catalog — is the backend running?');
+    } finally {
       setLoadingRows(false);
-    })();
+    }
+  }, [showToast, buildHeroPool, resolveHero]);
+
+  useEffect(() => {
+    loadHomeRows();
     setContinueWatching(getContinueWatching());
-  }, [showToast]);
+    const timer = setInterval(() => {
+      if (page === PAGE.HOME) loadHomeRows(true);
+    }, 60 * 1000);
+    return () => clearInterval(timer);
+  }, [loadHomeRows, page]);
+
+  useEffect(() => {
+    if (page !== PAGE.HOME || filteredMovies || heroPool.length < 2) return undefined;
+    const timer = setInterval(() => {
+      heroIndexRef.current = (heroIndexRef.current + 1) % heroPool.length;
+      const next = heroPool[heroIndexRef.current];
+      if (next && !HERO_EXCLUDE(next)) setHeroMovie(next);
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [page, filteredMovies, heroPool]);
 
   const handleNavigate = useCallback((id) => {
     setNavActive(id);
     setPage(PAGE.HOME);
-    if (id === 'home') setFilteredMovies(null);
-    else if (id === 'movies') setFilteredMovies('movie');
+    if (id === 'home' || id === 'games' || id === 'livetv' || id === 'torrents' || id === 'languages') {
+      setFilteredMovies(null);
+    } else if (id === 'movies') setFilteredMovies('movie');
     else if (id === 'tv') setFilteredMovies('tv');
+    else if (id === 'anime') setFilteredMovies('anime');
+    else if (id === 'mylist') setFilteredMovies('mylist');
   }, []);
 
   const handleSearchNav = useCallback(() => {
@@ -122,6 +187,18 @@ export default function App() {
 
   const displayRows = useMemo(() => {
     if (!filteredMovies) return rows;
+    if (filteredMovies === 'mylist') return [];
+    if (filteredMovies === 'anime') {
+      return rows
+        .map((row) => ({
+          ...row,
+          movies: row.movies.filter((m) => {
+            const g = (m.genre || '').toLowerCase();
+            return g.includes('animation') || g.includes('anime') || g.includes('fantasy');
+          }),
+        }))
+        .filter((row) => row.movies.length > 0);
+    }
 
     const filtered = rows
       .map((row) => ({
@@ -131,21 +208,11 @@ export default function App() {
       .filter((row) => row.movies.length > 0);
 
     if (filteredMovies === 'tv') {
-      return [...filtered].sort((a, b) => {
-        if (a.id === 'tv') return -1;
-        if (b.id === 'tv') return 1;
-        return 0;
-      });
+      return [...filtered].sort((a, b) => (a.id === 'tv' ? -1 : b.id === 'tv' ? 1 : 0));
     }
-
     if (filteredMovies === 'movie') {
-      return [...filtered].sort((a, b) => {
-        if (a.id === 'movies') return -1;
-        if (b.id === 'movies') return 1;
-        return 0;
-      });
+      return [...filtered].sort((a, b) => (a.id === 'top10' || a.id === 'toprated' ? -1 : 0));
     }
-
     return filtered;
   }, [rows, filteredMovies]);
 
@@ -160,9 +227,9 @@ export default function App() {
         ? pool.find((m) => m.type === 'movie')
         : filteredMovies === 'tv'
           ? pool.find((m) => m.type === 'tv')
-          : rows[0]?.movies?.[0];
+          : rows.find((r) => r.movies?.length)?.movies?.[0];
 
-    if (pick) setHeroMovie(pick);
+    if (pick && filteredMovies) setHeroMovie(pick);
   }, [filteredMovies, rows, displayRows]);
 
   const browseContent = (
@@ -180,7 +247,10 @@ export default function App() {
             {continueWatching.length > 0 && !filteredMovies && (
               <MovieRow
                 title="Continue Watching"
-                movies={continueWatching}
+                movies={continueWatching.map((m) => ({
+                  ...m,
+                  episodeLabel: m.type === 'tv' ? `S${m.season || 1}E${m.episode || 1}` : null,
+                }))}
                 loading={false}
                 onPlay={(m) => handlePlay(m, { season: m.season, episode: m.episode })}
                 onInfo={handleInfo}
@@ -192,6 +262,8 @@ export default function App() {
                 key={row.id}
                 title={row.title}
                 movies={row.movies}
+                variant={row.variant || 'landscape'}
+                exploreLink={row.explore}
                 loading={loadingRows}
                 onPlay={handlePlay}
                 onInfo={handleInfo}

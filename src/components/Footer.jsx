@@ -16,7 +16,7 @@ export default function Footer() {
       animate={inView ? { opacity: 1, y: 0 } : {}}
       transition={{ duration: 0.55, ease: [0.25, 0.46, 0.45, 0.94] }}
     >
-      <h2 className="footer-heading">Stream with clarity and zero clutter.</h2>
+      <h2 className="footer-heading">Stream movies, TV shows, live TV & more.</h2>
 
       <div className="footer-links">
         {LINKS.map((label, i) => (
@@ -36,7 +36,7 @@ export default function Footer() {
       </div>
 
       <p className="footer-copy">
-        © {new Date().getFullYear()} StreamApp. All rights reserved. This site does not host any streams;
+        © {new Date().getFullYear()} ONEFLIX. All rights reserved. This site does not host any streams;
         it provides links to content on third-party sites.
       </p>
     </motion.footer>

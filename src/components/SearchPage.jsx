@@ -117,7 +117,7 @@ export default function SearchPage({ onPlay, onInfo, onHoverPreload }) {
 
   return (
     <main className="search-page">
-      <form className="search-input-wrap glass-dark" onSubmit={handleSubmit}>
+      <form className="search-input-wrap" onSubmit={handleSubmit}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2.5" aria-hidden>
           <circle cx="11" cy="11" r="8" />
           <path d="m21 21-4.35-4.35" />

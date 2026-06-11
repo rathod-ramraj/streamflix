@@ -2,8 +2,8 @@
 
 import { getSearchCache, setSearchCache, POPULAR_SEARCHES } from './searchCache';
 import { API_PREFIX } from './config';
-const CACHE_KEY = 'sf_movie_cache_v5';
-const PLACEHOLDER = 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=640&q=80';
+const CACHE_KEY = 'sf_movie_cache_v6';
+export const PLACEHOLDER = 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=640&q=80';
 
 let popularPreloadStarted = false;
 
@@ -35,12 +35,16 @@ async function apiFetch(path, options = {}) {
 }
 
 export function getPoster(movie) {
+  const id = movie?.imdbId || movie?.imdbID;
+  if (id) return `${API_PREFIX}/poster/${id}`;
   const p = movie?.poster || movie?.Poster || movie?.primaryImage?.url;
   if (p && p !== 'N/A') return p;
   return PLACEHOLDER;
 }
 
 export function getBackdrop(movie) {
+  const id = movie?.imdbId || movie?.imdbID;
+  if (id) return `${API_PREFIX}/backdrop/${id}`;
   const b = movie?.backdrop || movie?.poster || movie?.Poster || movie?.primaryImage?.url;
   if (b && b !== 'N/A') return b;
   return PLACEHOLDER;
@@ -100,10 +104,7 @@ export async function fetchMovie(id) {
 }
 
 export async function fetchRows() {
-  const cached = getCacheEntry('rows');
-  if (cached) return cached;
-  const data = await apiFetch('/rows');
-  setCacheEntry('rows', data);
+  const data = await apiFetch(`/rows?_=${Date.now()}`);
   return data;
 }
 
@@ -148,6 +149,20 @@ export async function fetchTvSeasons(id, options = {}) {
 
 export async function enrichMovie(imdbId) {
   return fetchMovie(imdbId);
+}
+
+const imageResolveCache = new Map();
+
+export async function fetchMovieImages(imdbId) {
+  if (!imdbId) return null;
+  if (imageResolveCache.has(imdbId)) return imageResolveCache.get(imdbId);
+  try {
+    const data = await apiFetch(`/images/${encodeURIComponent(imdbId)}`);
+    imageResolveCache.set(imdbId, data);
+    return data;
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchStreamProviders(id, season, episode) {
