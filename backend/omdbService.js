@@ -258,13 +258,58 @@ export async function getTmdbTvSeasons(tmdbKey, tmdbId) {
   try {
     const res = await fetch(`https://api.themoviedb.org/3/tv/${tmdbId}?api_key=${tmdbKey}`);
     const data = await res.json();
+    if (data.success === false) return null;
+    const count = data.number_of_seasons || 1;
     return {
-      seasons: data.number_of_seasons || 1,
+      seasons: count,
       poster: data.poster_path ? `https://image.tmdb.org/t/p/w500${data.poster_path}` : null,
     };
   } catch {
     return null;
   }
+}
+
+/** Resolve a numeric TMDB id to app movie shape (movie or tv) */
+export async function fetchTmdbByNumericId(tmdbKey, tmdbId) {
+  if (!tmdbKey || !tmdbId) return null;
+  const id = parseInt(String(tmdbId), 10);
+  if (!id) return null;
+
+  for (const type of ['movie', 'tv']) {
+    try {
+      const res = await fetch(`https://api.themoviedb.org/3/${type}/${id}?api_key=${tmdbKey}`);
+      const data = await res.json();
+      if (data.success === false) continue;
+
+      const extRes = await fetch(
+        `https://api.themoviedb.org/3/${type}/${id}/external_ids?api_key=${tmdbKey}`,
+      );
+      const ext = await extRes.json();
+
+      const result = {
+        title: data.title || data.name || 'Unknown',
+        year: (data.release_date || data.first_air_date || '').slice(0, 4),
+        imdbId: ext.imdb_id || null,
+        tmdbId: data.id,
+        type: type === 'tv' ? 'tv' : 'movie',
+        poster: data.poster_path ? `https://image.tmdb.org/t/p/w500${data.poster_path}` : null,
+        backdrop: data.backdrop_path ? `https://image.tmdb.org/t/p/w780${data.backdrop_path}` : null,
+        plot: data.overview || '',
+        genre: (data.genres || []).map((g) => g.name).join(', '),
+      };
+
+      if (type === 'tv') {
+        const tvInfo = await getTmdbTvSeasons(tmdbKey, id);
+        if (tvInfo) result.seasons = tvInfo.seasons;
+        if (!result.poster && tvInfo?.poster) result.poster = tvInfo.poster;
+      }
+
+      return result;
+    } catch {
+      /* try next type */
+    }
+  }
+  return null;
 }
 
 export async function enrichPoster(tmdbKey, movie, omdbKey = '') {

@@ -176,19 +176,25 @@ export async function fetchStreamProviders(id, season, episode) {
 
 const PROGRESS_KEY = 'sf_progress_v1';
 
-export function getWatchProgress(imdbId) {
+export function getWatchProgress(id) {
   try {
     const all = JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}');
-    return all[imdbId] || null;
+    return all[id] || null;
   } catch {
     return null;
   }
 }
 
+function progressKey(movie) {
+  return movie?.imdbId || (movie?.tmdbId != null ? String(movie.tmdbId) : null);
+}
+
 export function saveWatchProgress(movie, progress, season, episode) {
+  const key = progressKey(movie);
+  if (!key) return;
   try {
     const all = JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}');
-    all[movie.imdbId] = {
+    all[key] = {
       movie,
       progress,
       season: season || 1,
@@ -211,7 +217,10 @@ export function getContinueWatching() {
 }
 
 function updateContinueWatching(movie, season, episode, progress) {
-  const list = getContinueWatching().filter((x) => x.imdbId !== movie.imdbId);
+  const key = progressKey(movie);
+  const list = getContinueWatching().filter(
+    (x) => (x.imdbId || String(x.tmdbId)) !== key,
+  );
   list.unshift({
     ...movie,
     season: season || 1,

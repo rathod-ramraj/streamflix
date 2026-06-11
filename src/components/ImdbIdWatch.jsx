@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { fetchMovie } from '../utils/api';
+import { parseMediaId } from '../utils/mediaId';
 
 function ImdbIdIcon({ size = 22, className = '' }) {
   return (
@@ -25,19 +26,11 @@ function ImdbIdIcon({ size = 22, className = '' }) {
   );
 }
 
-/** Parse tt1234567 from raw input or IMDb URL */
-export function parseImdbId(raw) {
-  const s = (raw || '').trim();
-  if (!s) return null;
-  const fromUrl = s.match(/imdb\.com\/title\/(tt\d{7,8})/i);
-  if (fromUrl) return fromUrl[1].toLowerCase();
-  if (/^tt\d{7,8}$/i.test(s)) return s.toLowerCase();
-  return null;
-}
+export { parseImdbId } from '../utils/mediaId';
 
 export default function IdbIdWatch({ onPlay, onInfo, showToast }) {
   const [open, setOpen] = useState(false);
-  const [imdbInput, setImdbInput] = useState('');
+  const [mediaInput, setMediaInput] = useState('');
   const [season, setSeason] = useState(1);
   const [episode, setEpisode] = useState(1);
   const [isTv, setIsTv] = useState(false);
@@ -45,22 +38,28 @@ export default function IdbIdWatch({ onPlay, onInfo, showToast }) {
 
   const handleWatch = async (e) => {
     e?.preventDefault();
-    const imdbId = parseImdbId(imdbInput);
-    if (!imdbId) {
-      showToast?.('Enter a valid IMDb ID (e.g. tt0372784)');
+    const parsed = parseMediaId(mediaInput);
+    if (!parsed) {
+      showToast?.('Enter a valid IMDb (tt…) or TMDB (numeric) ID / URL');
+      return;
+    }
+
+    const needsTvFields = isTv || parsed.type === 'tv';
+    if (needsTvFields && (!season || !episode)) {
+      showToast?.('TV needs season and episode');
       return;
     }
 
     setLoading(true);
     try {
-      const movie = await fetchMovie(imdbId);
+      const movie = await fetchMovie(parsed.id);
       if (!movie) {
         showToast?.('Title not found — check the ID');
         return;
       }
 
-      const tv = movie.type === 'tv' || isTv;
-      if (tv) {
+      const playAsTv = movie.type === 'tv' || isTv || parsed.type === 'tv';
+      if (playAsTv) {
         onPlay(
           { ...movie, type: 'tv' },
           { season: Number(season) || 1, episode: Number(episode) || 1 },
@@ -77,16 +76,18 @@ export default function IdbIdWatch({ onPlay, onInfo, showToast }) {
   };
 
   const handleDetails = async () => {
-    const imdbId = parseImdbId(imdbInput);
-    if (!imdbId) {
-      showToast?.('Enter a valid IMDb ID first');
+    const parsed = parseMediaId(mediaInput);
+    if (!parsed) {
+      showToast?.('Enter a valid IMDb or TMDB ID first');
       return;
     }
     setLoading(true);
     try {
-      const movie = await fetchMovie(imdbId);
-      if (movie) onInfo(isTv ? { ...movie, type: 'tv' } : movie);
-      else showToast?.('Title not found');
+      const movie = await fetchMovie(parsed.id);
+      if (movie) {
+        const asTv = isTv || movie.type === 'tv' || parsed.type === 'tv';
+        onInfo(asTv ? { ...movie, type: 'tv' } : movie);
+      } else showToast?.('Title not found');
     } catch {
       showToast?.('Could not load details');
     } finally {
@@ -108,7 +109,7 @@ export default function IdbIdWatch({ onPlay, onInfo, showToast }) {
             exit={{ opacity: 0, x: 12 }}
             whileHover={{ scale: 1.03 }}
             whileTap={{ scale: 0.98 }}
-            aria-label="Watch by IMDb ID"
+            aria-label="Watch by ID"
           >
             <span className="imdb-watch-toggle-icon">
               <ImdbIdIcon size={18} />
@@ -130,7 +131,7 @@ export default function IdbIdWatch({ onPlay, onInfo, showToast }) {
                 <span className="imdb-watch-panel-icon">
                   <ImdbIdIcon size={20} />
                 </span>
-                <strong>Watch by IMDb ID</strong>
+                <strong>Watch by ID</strong>
               </div>
               <button type="button" className="imdb-watch-close" onClick={() => setOpen(false)} aria-label="Close">
                 ✕
@@ -138,14 +139,14 @@ export default function IdbIdWatch({ onPlay, onInfo, showToast }) {
             </motion.div>
 
             <p className="imdb-watch-hint">
-              Can&apos;t find it in search? Paste any <code>tt</code> ID from IMDb.
+              Paste an IMDb <code>tt…</code> ID, TMDB numeric ID, or full URL. TV needs season &amp; episode.
             </p>
 
             <input
               className="imdb-watch-input"
-              value={imdbInput}
-              onChange={(e) => setImdbInput(e.target.value)}
-              placeholder="tt0372784 or IMDb URL"
+              value={mediaInput}
+              onChange={(e) => setMediaInput(e.target.value)}
+              placeholder="tt0372784, 533535, or URL"
               spellCheck={false}
               autoComplete="off"
             />

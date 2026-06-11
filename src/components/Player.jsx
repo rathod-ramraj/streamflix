@@ -4,6 +4,11 @@ import { fetchStreamProviders, fetchEpisodes, fetchTvSeasons, saveWatchProgress 
 import { proxiedEmbedUrl } from '../utils/stream';
 
 const LOAD_TIMEOUT = 12000;
+const VIDSRC_PROGRESS_KEY = 'vidsrcwtf-Progress';
+
+function streamLookupId(movie) {
+  return movie?.imdbId || (movie?.tmdbId != null ? String(movie.tmdbId) : null);
+}
 
 export default function Player({
   movie,
@@ -38,10 +43,11 @@ export default function Player({
   }, [initEpisode]);
 
   const loadProviders = useCallback(async () => {
-    if (!movie?.imdbId) return;
+    const lookupId = streamLookupId(movie);
+    if (!lookupId) return;
     const s = isTv ? season : null;
     const e = isTv ? episode : null;
-    const data = await fetchStreamProviders(movie.imdbId, s, e);
+    const data = await fetchStreamProviders(lookupId, s, e);
     setProviders(data.providers || []);
     setProviderIndex(0);
     setLoadFailed(false);
@@ -49,9 +55,10 @@ export default function Player({
   }, [movie, season, episode, isTv]);
 
   const loadSeasonsMeta = useCallback(async () => {
-    if (!isTv || !movie?.imdbId) return;
+    const lookupId = streamLookupId(movie);
+    if (!isTv || !lookupId) return;
     try {
-      const data = await fetchTvSeasons(movie.imdbId, { imdbId: movie.imdbId, tmdbId: movie.tmdbId });
+      const data = await fetchTvSeasons(lookupId, { imdbId: movie.imdbId, tmdbId: movie.tmdbId });
       if (data.seasons?.length) setSeasonsMeta(data.seasons);
     } catch {
       setSeasonsMeta([]);
@@ -59,7 +66,8 @@ export default function Player({
   }, [isTv, movie]);
 
   const loadEpisodeList = useCallback(async () => {
-    if (!isTv || !movie?.imdbId) return;
+    const lookupId = streamLookupId(movie);
+    if (!isTv || !lookupId) return;
     setLoadingEps(true);
     try {
       const list = await fetchEpisodes(movie.tmdbId || movie.imdbId, season, {
@@ -135,6 +143,15 @@ export default function Player({
     const onMessage = (e) => {
       if (!e.data || typeof e.data !== 'object') return;
       const { type, currentTime, duration, progress: p } = e.data;
+
+      if (type === 'MEDIA_DATA' && e.origin?.includes('vidsrc.wtf')) {
+        try {
+          localStorage.setItem(VIDSRC_PROGRESS_KEY, JSON.stringify(e.data));
+        } catch { /* quota */ }
+        const pct = p ?? e.data.progress ?? (duration ? (currentTime / duration) * 100 : 0);
+        if (pct > 0) saveWatchProgress(movie, pct, season, episode);
+        return;
+      }
 
       if (type === 'timeupdate' || type === 'progress') {
         const pct = p ?? (duration ? (currentTime / duration) * 100 : 0);

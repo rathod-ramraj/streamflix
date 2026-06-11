@@ -9,6 +9,7 @@ import {
   fetchOmdbById,
   findTmdbByImdb,
   getTmdbTvSeasons,
+  fetchTmdbByNumericId,
   enrichMoviesPosters,
   enrichPoster,
   searchLocalCatalog,
@@ -17,6 +18,7 @@ import {
 } from './omdbService.js';
 import { searchImdbApi, fetchImdbApiById } from './imdbApiService.js';
 import { resolveImages } from './imageService.js';
+import { buildStreamProviders, ALLOWED_EMBED_HOSTS } from './streamProviders.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
@@ -60,29 +62,10 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'streamapp-api' });
 });
 
-const ALLOWED_HOSTS = [
-  '111movies.net',
-  'vidup.to',
-  'vidlink.pro',
-  'player.videasy.net',
-];
+const ALLOWED_HOSTS = ALLOWED_EMBED_HOSTS;
 
 function getStreamUrls(movie, season, episode) {
-  const { imdbId, tmdbId, type } = movie;
-  if (type === 'tv' && season && episode) {
-    return [
-      { name: '111movies', label: '111movies — Default • Ads free', url: `https://111movies.net/tv/${imdbId}/${season}/${episode}` },
-      { name: 'vidup', label: 'VidUp — Auto play', url: `https://vidup.to/tv/${imdbId}/${season}/${episode}?autoPlay=true` },
-      { name: 'vidlink', label: 'VidLink Pro', url: `https://vidlink.pro/tv/${tmdbId || imdbId}/${season}/${episode}` },
-      { name: 'videasy', label: 'Videasy Player', url: `https://player.videasy.net/tv/${tmdbId || imdbId}/${season}/${episode}` },
-    ];
-  }
-  return [
-    { name: '111movies', label: '111movies — Default • Ads free', url: `https://111movies.net/movie/${imdbId}` },
-    { name: 'vidup', label: 'VidUp — Auto play', url: `https://vidup.to/movie/${imdbId}?autoPlay=true` },
-    { name: 'vidlink', label: 'VidLink Pro', url: `https://vidlink.pro/movie/${tmdbId || imdbId}` },
-    { name: 'videasy', label: 'Videasy Player', url: `https://player.videasy.net/movie/${tmdbId || imdbId}` },
-  ];
+  return buildStreamProviders(movie, season, episode);
 }
 
 function findLocalMovie(id) {
@@ -134,6 +117,10 @@ async function resolveMovie(id) {
       }
     }
     return movie;
+  }
+
+  if (/^\d+$/.test(String(id)) && TMDB_API_KEY) {
+    return fetchTmdbByNumericId(TMDB_API_KEY, id);
   }
 
   return null;

@@ -170,7 +170,9 @@ export default function App() {
 
   const handleHoverPreload = useCallback(async (movie) => {
     try {
-      const data = await fetchStreamProviders(movie.imdbId);
+      const lookupId = movie.imdbId || (movie.tmdbId != null ? String(movie.tmdbId) : null);
+      if (!lookupId) return;
+      const data = await fetchStreamProviders(lookupId);
       const url = data.providers?.[0]?.url;
       if (!url || preloadRef.current) return;
       const iframe = document.createElement('iframe');
